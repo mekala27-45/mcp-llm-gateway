@@ -147,6 +147,9 @@ class LlmGateway:
         self._router = Router(
             Provider(self._settings.primary, client),
             Provider(backup, client) if backup else None,
+            failure_threshold=self._settings.breaker_failure_threshold,
+            cooldown_s=self._settings.breaker_cooldown_s,
+            max_cooldown_s=self._settings.breaker_max_cooldown_s,
         )
         log_event(logger, "ready", token_estimates=self._estimator.method)
         try:
