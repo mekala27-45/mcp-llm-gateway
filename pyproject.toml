@@ -30,16 +30,16 @@ mock-providers = { workspace = true }
 
 [dependency-groups]
 dev = [
-    "coverage==7.17.0",
+    "coverage==7.17.3",
     "httpx==0.28.1",
-    "httpx2==2.16.0",
-    "hypothesis==6.170.14",
+    "httpx2==2.16.2",
+    "hypothesis==6.170.17",
     "mypy==2.4.1",
     "pytest==9.2.0",
-    "pytest-asyncio==1.4.1",
+    "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
-    "ruff==0.17.3",
-    "types-regex==2026.9.29.20261030",
+    "ruff==0.17.6",
+    "types-regex==2026.11.19.20261119",
 ]
 
 [tool.ruff]
