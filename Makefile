@@ -6,6 +6,7 @@ TASK3_TESTS = $(LLM_TESTS)/test_redact.py $(LLM_TESTS)/test_redact_properties.py
 	$(LLM_TESTS)/test_proxy.py packages/gateway_common packages/mock_providers
 TASK4_TESTS = $(LLM_TESTS)/test_limiter.py $(LLM_TESTS)/test_db.py $(LLM_TESTS)/test_tenants.py \
 	$(LLM_TESTS)/test_tenancy.py $(LLM_TESTS)/test_failover.py $(LLM_TESTS)/test_races.py \
+	$(LLM_TESTS)/test_circuit_breaker.py \
 	$(LLM_TESTS)/test_window.py
 
 install:

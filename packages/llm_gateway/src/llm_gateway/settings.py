@@ -28,10 +28,21 @@ class Settings:
     tokens_per_minute: int = 50_000
     default_max_tokens: int = 1024
     max_body_bytes: int = 1 << 20
+    # The provider circuit breaker in router.py. Three failures in a row open it
+    # for 30 seconds. A failed probe doubles the wait, up to five minutes.
+    breaker_failure_threshold: int = 3
+    breaker_cooldown_s: float = 30.0
+    breaker_max_cooldown_s: float = 300.0
 
     def __post_init__(self) -> None:
         if len(self.secret.encode()) < 32:
             raise ValueError("the gateway secret must be at least 32 bytes")
+        if type(self.breaker_failure_threshold) is not int or self.breaker_failure_threshold < 1:
+            raise ValueError("the breaker failure threshold must be a whole number above zero")
+        if self.breaker_cooldown_s <= 0:
+            raise ValueError("the breaker cooldown must be above zero seconds")
+        if self.breaker_max_cooldown_s < self.breaker_cooldown_s:
+            raise ValueError("the breaker maximum cooldown must not be below the cooldown")
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> Settings:
@@ -59,6 +70,15 @@ class Settings:
             backup=provider("BACKUP", None),
             db_path=env.get("LLM_GATEWAY_DB", cls.db_path),
             tokens_per_minute=int(env.get("TOKENS_PER_MINUTE", str(cls.tokens_per_minute))),
+            breaker_failure_threshold=int(
+                env.get("LLM_GATEWAY_BREAKER_FAILURES", str(cls.breaker_failure_threshold))
+            ),
+            breaker_cooldown_s=float(
+                env.get("LLM_GATEWAY_BREAKER_COOLDOWN_S", str(cls.breaker_cooldown_s))
+            ),
+            breaker_max_cooldown_s=float(
+                env.get("LLM_GATEWAY_BREAKER_MAX_COOLDOWN_S", str(cls.breaker_max_cooldown_s))
+            ),
         )
 
 

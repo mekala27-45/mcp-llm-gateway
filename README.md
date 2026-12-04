@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/mekala27-45/mcp-llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/mekala27-45/mcp-llm-gateway/actions/workflows/ci.yml)
 
-Four parts of an agent security stack. Task 1 is a customer MCP server on stdio with strict tool schemas. Task 2 is a gateway in front of an MCP server that checks who is calling and keeps admin tools away from non admins. Tasks 3 and 4 share an OpenAI compatible LLM gateway that redacts PII from replies as they stream, limits each tenant by tokens per minute, and fails over to a backup provider. Everything runs offline against mocks.
+Four parts of an agent security stack. Task 1 is a customer MCP server on stdio with strict tool schemas. Task 2 is a gateway in front of an MCP server that checks who is calling and keeps admin tools away from non admins. Tasks 3 and 4 share an OpenAI compatible LLM gateway that redacts PII from replies as they stream, limits each tenant by tokens per minute, fails over to a backup provider, and stops calling a provider that keeps failing until a probe shows it is back. Everything runs offline against mocks.
 
 ```
 packages/customer_server   Task 1: the MCP server, on the official Python SDK over stdio
@@ -104,7 +104,7 @@ Code is under packages/NAME/src/NAME/ and tests under packages/NAME/tests/.
 | 3 | memory and latency | llm_gateway/redact.py, bench/stream_bench.py | test_redact.py, make bench |
 | 4 | concurrency and timeout races | llm_gateway/router.py, app.py | test_races.py, test_window.py |
 | 4 | window eviction and token tracking | llm_gateway/limiter.py, db.py, estimate.py | test_limiter.py, test_tenancy.py |
-| 4 | fallback and sanitized errors | llm_gateway/router.py, errors.py, app.py | test_failover.py |
+| 4 | fallback and sanitized errors | llm_gateway/router.py, errors.py, app.py | test_failover.py, test_circuit_breaker.py |
 
 test_stdio.py drives the server as a subprocess with the SDK client and runs every malformed case in samples.py. test_stdout.py reads the raw bytes on stdout while a test only tool prints, writes to descriptor 1 and starts a child that prints.
 
@@ -145,6 +145,7 @@ Task 4
 - Prompt tokens are estimated by UTF-8 length by default. A byte level BPE tokenizer never makes more tokens than bytes, so this can only overestimate, and it needs nothing downloaded. LLM_GATEWAY_TIKTOKEN=1 switches to tiktoken's o200k_base, which downloads its vocabulary on first use with no timeout, so it is off in a repository meant to run offline. Either way it is an estimate for models that are not OpenAI's, and reconciling with real usage corrects it.
 - The 3,000 ms timeout covers connect, headers and the first byte of the body for a stream, and the whole reply otherwise. Headers alone say nothing about tokens coming. Once the first byte is in, the stream belongs to that provider. Part of the answer may already be with the client, and a second provider would start a different answer. So a stream that breaks ends with one error event, and there is no failover.
 - When the primary fails, the request goes to the backup, whether it was a 429, a timeout, a refused connection or a 5xx. The exceptions are 400, 413 and 422. Those say the request itself is wrong, and the backup would say the same. A 429 with Retry-After moves that provider to the back of the order for that long, and it is still tried if nothing else answers. A reply that arrives after its provider was given up on is closed with its connection and never read.
+- Each provider has a circuit breaker, so a provider that keeps failing stops costing every request its timeout. Three failures in a row open it for 30 seconds. A failure here is a timeout, a refused connection or a status other than 429 and the refused as invalid statuses, because those two say nothing about whether the provider can serve the next request. A success clears the run. While the breaker is open the provider is skipped, the request log records circuit_open for it, and if both breakers are open the client gets the same clean 503 without either provider being called. When the wait ends, one request probes the provider and the rest still skip it. A good probe closes the breaker. A failed probe opens it again for twice as long, up to five minutes. LLM_GATEWAY_BREAKER_FAILURES, LLM_GATEWAY_BREAKER_COOLDOWN_S and LLM_GATEWAY_BREAKER_MAX_COOLDOWN_S change the three numbers. The state is in memory, per process, so a restart closes every breaker and two processes learn separately. For a stream the breaker judges the same point failover does, the first byte. A stream that breaks later does not reopen it, because part of that answer is already with the client.
 - Every error a client sees has one shape, {"error": {"type", "code", "message", "request_id"}}, built by one exception handler. The endpoint turns any exception that is not a GatewayError into a generic internal error before it reaches the handler, so no upstream body, exception text or stack can reach a client. The traceback goes to the stderr log.
 
 ## Numbers
@@ -180,6 +181,7 @@ The gateway process used 38.7 MB of memory before a 54.7 MB stream with no PII, 
 | oversized bodies | read in pieces and refused past 64 KiB (MCP) and 1 MiB (LLM) with 413 | test_bypass.py, test_proxy.py |
 | ReDoS | every quantifier bounded, the email's possessive and anchored at the start of a run, a fast path for text with no @ or digit | test_redos.py |
 | the limiter under load | BEGIN IMMEDIATE admission on SQLite in WAL, shared by processes | test_window.py, test_races.py |
+| a provider that keeps failing | a per provider circuit breaker with one half open probe and a doubling wait | test_circuit_breaker.py |
 | admin tools | role from the signed token only; -32001 before any downstream call; optional hiding from listings | test_gateway.py, test_bypass.py, test_policies.py |
 | stdout corruption | descriptor level guard before any import | test_stdout.py, test_guard.py |
 
@@ -190,4 +192,4 @@ The gateway process used 38.7 MB of memory before a 54.7 MB stream with no PII, 
 - The limiter is single node: SQLite takes one writer at a time, which is fine for one host and a few processes. Across hosts I would move the window to Redis, a sorted set per tenant with a Lua script that evicts, sums and reserves in one step, or to Postgres, the same transaction with a row lock per tenant. Both keep reserve then reconcile. Redis trades some durability for speed.
 - PII detection is regular expressions, and it misses things. Names, postal addresses and phone numbers are not covered at all. SSNs written as nine digits in a row are not caught, on purpose, because too many other numbers look like that. Card numbers broken up by anything other than single spaces or dashes slip through, and so do emails with quoted or non ASCII local parts or a local part over 64 characters. Anything spelled out or paraphrased is missed too. The holdback works for any detector that can say where a match could still start, so my next step would be an entity recognizer for names and addresses behind it.
 - The limit is one number for every tenant. Real tenants want their own limits, separate input and output budgets, and weights per model.
-- The router has two providers in a fixed order. I would add a circuit breaker with half open probes, and order by recent latency and errors.
+- The router has two providers in a fixed order. I would order them by recent latency and errors, and share the breaker state between processes if the gateway ever ran on more than one host.
