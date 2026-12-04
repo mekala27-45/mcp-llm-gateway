@@ -184,6 +184,7 @@ The gateway process used 38.7 MB of memory before a 54.7 MB stream with no PII, 
 | a provider that keeps failing | a per provider circuit breaker with one half open probe and a doubling wait | test_circuit_breaker.py |
 | admin tools | role from the signed token only; -32001 before any downstream call; optional hiding from listings | test_gateway.py, test_bypass.py, test_policies.py |
 | stdout corruption | descriptor level guard before any import | test_stdout.py, test_guard.py |
+| a dependency with the wrong license | exact pins, a locked set, grouped monthly updates with a 14 day cooldown, and a license allow list gate in continuous integration | tools/test_check_licenses.py |
 
 ## What I would do next
 

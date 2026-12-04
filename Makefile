@@ -1,4 +1,4 @@
-.PHONY: install lint typecheck test check bench bench-quick demo task1 task2 task3 task4
+.PHONY: install lint typecheck test audit check bench bench-quick demo task1 task2 task3 task4
 
 LLM_TESTS = packages/llm_gateway/tests
 TASK3_TESTS = $(LLM_TESTS)/test_redact.py $(LLM_TESTS)/test_redact_properties.py \
@@ -18,12 +18,15 @@ lint:
 
 typecheck:
 	@for p in packages/*; do uv run mypy $$p/src $$p/tests || exit 1; done
-	uv run mypy bench demo
+	uv run mypy bench demo tools
 
 test:
 	uv run pytest --cov --cov-report=term-missing
 
-check: lint typecheck test
+audit:
+	uv run python tools/check_licenses.py
+
+check: lint typecheck test audit
 
 bench:
 	uv run python bench/stream_bench.py
