@@ -65,7 +65,7 @@ strict = true
 warn_unreachable = true
 
 [tool.pytest.ini_options]
-testpaths = ["packages"]
+testpaths = ["packages", "tools"]
 pythonpath = [
     "packages/customer_server/tests",
     "packages/llm_gateway/tests",
