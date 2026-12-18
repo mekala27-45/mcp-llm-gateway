@@ -197,3 +197,15 @@ The gateway process used 38.7 MB of memory before a 54.7 MB stream with no PII, 
 - PII detection is regular expressions, and it misses things. Names, postal addresses and phone numbers are not covered at all. SSNs written as nine digits in a row are not caught, on purpose, because too many other numbers look like that. Card numbers broken up by anything other than single spaces or dashes slip through, and so do emails with quoted or non ASCII local parts or a local part over 64 characters. Anything spelled out or paraphrased is missed too. The holdback works for any detector that can say where a match could still start, so my next step would be an entity recognizer for names and addresses behind it.
 - The limit is one number for every tenant. Real tenants want their own limits, separate input and output budgets, and weights per model.
 - The router has two providers in a fixed order. I would order them by recent latency and errors, and share the breaker state between processes if the gateway ever ran on more than one host.
+
+## Spend forecast
+
+Budgets refuse requests after the money is committed. The spend
+forecast projects the rest of a period at the recent daily burn rate,
+names projected overage against a budget, counts whole days until the
+budget is reached at that rate, and flags anomaly days far above the
+median. Costs stay Decimal and floats are refused, matching the
+budget guardrail.
+
+Limits: the projection assumes recent burn continues. A planned launch
+or a caller already cut off will bend the line either way.
