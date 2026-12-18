@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/mekala27-45/mcp-llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/mekala27-45/mcp-llm-gateway/actions/workflows/ci.yml)
 
-Four parts of an agent security stack. Task 1 is a customer MCP server on stdio with strict tool schemas. Task 2 is a gateway in front of an MCP server that checks who is calling and keeps admin tools away from non admins. Tasks 3 and 4 share an OpenAI compatible LLM gateway that redacts PII from replies as they stream, limits each tenant by tokens per minute, fails over to a backup provider, and stops calling a provider that keeps failing until a probe shows it is back. Everything runs offline against mocks.
+Four parts of an agent security stack. Task 1 is a customer MCP server on stdio with strict tool schemas. Task 2 is a gateway in front of an MCP server that checks who is calling, keeps admin tools away from non admins, and seals every decision into a hash chained audit receipt. Tasks 3 and 4 share an OpenAI compatible LLM gateway that redacts PII from replies as they stream, limits each tenant by tokens per minute, fails over to a backup provider, and stops calling a provider that keeps failing until a probe shows it is back. Everything runs offline against mocks.
 
 ```
 packages/customer_server   Task 1: the MCP server, on the official Python SDK over stdio
@@ -99,6 +99,7 @@ Code is under packages/NAME/src/NAME/ and tests under packages/NAME/tests/.
 | 2 | parsing the JSON-RPC wire format | mcp_gateway/inspection.py | test_inspection.py |
 | 2 | proxy middleware and forwarding | mcp_gateway/app.py, downstream.py | test_gateway.py |
 | 2 | method level authorization, clean errors | mcp_gateway/auth.py, inspection.py | test_bypass.py, test_auth.py, test_policies.py |
+| 2 | tamper evident decision receipts | mcp_gateway/audit.py, app.py | test_audit.py |
 | 3 | stream chunking and buffer state | llm_gateway/redact.py, stream.py | test_redact_properties.py, test_rewrite.py |
 | 3 | matching over partial text | llm_gateway/redact.py | test_redact.py, test_redos.py |
 | 3 | memory and latency | llm_gateway/redact.py, bench/stream_bench.py | test_redact.py, make bench |
@@ -125,6 +126,7 @@ Task 2
 - Every decision comes from the parsed body, and the body is parsed once. Duplicate keys are refused at any depth, because the downstream parser might keep the other one. NaN, Infinity and arrays are refused too (batching left the protocol in 2025), and anything over 64 KiB gets a 413. What goes downstream is the object I checked, serialized again, not the bytes the client sent. Mcp-Method and Mcp-Name are only compared with the body. If they disagree, the answer is -32020 and nothing is forwarded.
 - Before the admin_ check the tool name is NFKC normalized, case folded and stripped of format characters (Unicode category Cf: zero width spaces and joiners, the byte order mark, bidi controls). NFKC does not turn a Cyrillic a into a Latin one, so a name must also pass the SEP-986 character set, and a look-alike fails there.
 - The client's Authorization header never goes downstream. The gateway sends its own credential, GATEWAY_DOWNSTREAM_TOKEN, or none, and the mock downstream refuses anything else, so a passthrough would fail the tests.
+- Every decision also lands on a hash chained audit log in mcp_gateway/audit.py. One entry carries the sequence, an injected timestamp normalized to UTC, the caller as a token fingerprint, the tool, the decision and the reason, sealed with SHA-256 over canonical JSON plus the previous entry hash. The audit log line carries the same fields, so a shipped line is its own receipt. Editing, dropping or reordering an entry breaks verification at that index. export_summary counts entries by decision and by tool and returns the head hash. The chain cannot prove nothing was cut off the end, so that head hash is the value to anchor in append only storage. The log itself is in memory per process, like the listing cache.
 - There are two policies, both off by default because each one changes what clients see. GATEWAY_HIDE_ADMIN_TOOLS drops admin_ tools from a viewer's tools/list. The call is refused either way, so this only stops advertising them. GATEWAY_LISTED_TOOLS_ONLY forwards only tool names the downstream itself listed, with the listing cached for 30 seconds. If the listing cannot be read it fails closed, so it buys a tighter allow list at some cost to availability.
 
 Task 3
@@ -183,8 +185,8 @@ The gateway process used 38.7 MB of memory before a 54.7 MB stream with no PII, 
 | the limiter under load | BEGIN IMMEDIATE admission on SQLite in WAL, shared by processes | test_window.py, test_races.py |
 | a provider that keeps failing | a per provider circuit breaker with one half open probe and a doubling wait | test_circuit_breaker.py |
 | admin tools | role from the signed token only; -32001 before any downstream call; optional hiding from listings | test_gateway.py, test_bypass.py, test_policies.py |
+| audit tampering | hash chained receipts over caller, tool, decision, reason and timestamp; edit, drop and reorder all fail verification; summary counts and head hash exported | test_audit.py |
 | stdout corruption | descriptor level guard before any import | test_stdout.py, test_guard.py |
-| a dependency with the wrong license | exact pins, a locked set, grouped monthly updates with a 14 day cooldown, and a license allow list gate in continuous integration | tools/test_check_licenses.py |
 
 ## What I would do next
 
