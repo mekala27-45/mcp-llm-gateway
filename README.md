@@ -209,3 +209,13 @@ budget guardrail.
 
 Limits: the projection assumes recent burn continues. A planned launch
 or a caller already cut off will bend the line either way.
+
+## Tenant spend fairness
+
+Per caller budgets bound each tenant alone. Fairness shows whether
+spend is concentrating across tenants: shares, top tenant, Gini
+coefficient over tenant spend, and tenants above a share ceiling.
+Costs stay Decimal and floats are refused.
+
+Limits: fairness reads the spend map it is given. Tenants missing from
+that map are invisible, including ones already cut off.
