@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from gateway_common.logs import log_event, request_id
+from mcp_gateway.audit import AuditLog
 from mcp_gateway.auth import Principal, Unauthenticated, authenticate
 from mcp_gateway.downstream import (
     FORWARDED_RESPONSE_HEADERS,
@@ -100,9 +101,15 @@ def _is_rpc_error(body: bytes) -> bool:
 
 
 class Gateway:
-    def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        client: httpx.AsyncClient | None = None,
+        audit_log: AuditLog | None = None,
+    ) -> None:
         self._settings = settings
         self._client = client
+        self.audit_log = audit_log or AuditLog()
         self._downstream: Downstream | None = None
         self._listing: tuple[float, frozenset[str]] | None = None
 
@@ -255,16 +262,32 @@ class Gateway:
         reason: str | None = None,
     ) -> None:
         tool = message.params.get("name") if message and message.method == "tools/call" else None
+        token_fp = principal.fingerprint if principal else fingerprint
+        receipt = self.audit_log.append(
+            caller=token_fp or "unauthenticated",
+            tool=tool[:128]
+            if isinstance(tool, str) and tool
+            else (message.method[:64] if message else "unknown"),
+            decision=decision,
+            reason=reason or (f"code {code}" if code is not None else decision),
+        )
         log_event(
             audit_logger,
             "decision",
             decision=decision,
-            token_fp=principal.fingerprint if principal else fingerprint,
+            token_fp=token_fp,
             role=principal.role if principal else None,
             method=message.method[:64] if message else None,
             tool=tool[:128] if isinstance(tool, str) else None,
             code=code,
             reason=reason,
+            audit_sequence=receipt.sequence,
+            audit_timestamp=receipt.timestamp,
+            audit_caller=receipt.caller,
+            audit_tool=receipt.tool,
+            audit_reason=receipt.reason,
+            audit_previous_hash=receipt.previous_hash,
+            audit_hash=receipt.entry_hash,
         )
 
 
@@ -275,7 +298,9 @@ async def health(request: Request) -> JSONResponse:
 def create_app(settings: Settings, client: httpx.AsyncClient | None = None) -> Starlette:
     """The gateway app. Pass client to share one connection pool, for example in tests."""
     gateway = Gateway(settings, client)
-    return Starlette(
+    app = Starlette(
         routes=[Route("/mcp", gateway.handle, methods=["POST"]), Route("/healthz", health)],
         lifespan=gateway.lifespan,
     )
+    app.state.audit_log = gateway.audit_log
+    return app
