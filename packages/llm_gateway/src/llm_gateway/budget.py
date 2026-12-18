@@ -48,7 +48,7 @@ CostInput = Decimal | str | int
 
 
 def _to_decimal(value: CostInput, name: str) -> Decimal:
-    if isinstance(value, bool) or isinstance(value, float):
+    if isinstance(value, (bool, float)):
         raise TypeError(f"{name} must be a Decimal, string, or int, not float")
     try:
         result = value if isinstance(value, Decimal) else Decimal(value)
@@ -92,7 +92,7 @@ class BudgetPolicy:
                 if converted == 0:
                     raise ValueError(f"{name} must be positive when set")
                 object.__setattr__(self, name, converted)
-        if not 0.0 < self.warn_threshold:
+        if self.warn_threshold <= 0.0:
             raise ValueError("warn_threshold must be positive")
         if self.hard_stop_threshold is not None:
             if self.hard_stop_threshold <= 0:
@@ -201,9 +201,7 @@ class UsageSummary:
             "released_requests": self.released_requests,
             "daily_token_budget": self.daily_token_budget,
             "daily_cost_budget": (
-                str(self.daily_cost_budget)
-                if self.daily_cost_budget is not None
-                else None
+                str(self.daily_cost_budget) if self.daily_cost_budget is not None else None
             ),
             "remaining_tokens": self.remaining_tokens,
             "remaining_cost": (
@@ -261,9 +259,7 @@ class CostBudgetGuardrail:
     def _day_usage(self, caller: str, day: date) -> _DayUsage:
         return self._usage.setdefault((caller, day), _DayUsage())
 
-    def _decide(
-        self, caller: str, tokens: int, cost: Decimal, now: datetime
-    ) -> BudgetDecision:
+    def _decide(self, caller: str, tokens: int, cost: Decimal, now: datetime) -> BudgetDecision:
         policy = self._policy_for(caller)
         day = now.date()
         usage = self._day_usage(caller, day)
@@ -272,21 +268,13 @@ class CostBudgetGuardrail:
         warnings: list[str] = []
         reasons: list[str] = []
 
-        if (
-            policy.per_request_token_budget is not None
-            and tokens > policy.per_request_token_budget
-        ):
+        if policy.per_request_token_budget is not None and tokens > policy.per_request_token_budget:
             reasons.append(
-                f"request tokens {tokens} pass per request budget "
-                f"{policy.per_request_token_budget}"
+                f"request tokens {tokens} pass per request budget {policy.per_request_token_budget}"
             )
-        if (
-            policy.per_request_cost_budget is not None
-            and cost > policy.per_request_cost_budget
-        ):
+        if policy.per_request_cost_budget is not None and cost > policy.per_request_cost_budget:
             reasons.append(
-                f"request cost {cost} passes per request budget "
-                f"{policy.per_request_cost_budget}"
+                f"request cost {cost} passes per request budget {policy.per_request_cost_budget}"
             )
 
         checks = (
@@ -314,18 +302,14 @@ class CostBudgetGuardrail:
             projected_cost=projected_cost,
         )
 
-    def check(
-        self, caller: str, tokens: int, cost: CostInput = Decimal(0)
-    ) -> BudgetDecision:
+    def check(self, caller: str, tokens: int, cost: CostInput = Decimal(0)) -> BudgetDecision:
         """Dry run: would this request fit right now. Reserves nothing."""
         tokens = _check_tokens(tokens, "tokens")
         cost = _to_decimal(cost, "cost")
         with self._lock:
             return self._decide(caller, tokens, cost, self._now())
 
-    def reserve(
-        self, caller: str, tokens: int, cost: CostInput = Decimal(0)
-    ) -> Reservation:
+    def reserve(self, caller: str, tokens: int, cost: CostInput = Decimal(0)) -> Reservation:
         """Reserve estimated tokens and cost, or raise ``BudgetExceeded``."""
         tokens = _check_tokens(tokens, "tokens")
         cost = _to_decimal(cost, "cost")
@@ -356,9 +340,7 @@ class CostBudgetGuardrail:
         if reservation is None:
             raise LookupError(f"unknown reservation {reservation_id!r}")
         if reservation.status != "reserved":
-            raise ValueError(
-                f"reservation {reservation_id!r} is already {reservation.status}"
-            )
+            raise ValueError(f"reservation {reservation_id!r} is already {reservation.status}")
         return reservation
 
     def settle(

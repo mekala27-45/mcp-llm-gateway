@@ -1,6 +1,6 @@
 """Tests for the per caller cost budget guardrail."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -11,7 +11,7 @@ from llm_gateway.budget import (
     CostBudgetGuardrail,
 )
 
-START = datetime(2026, 12, 18, 9, 0, tzinfo=timezone.utc)
+START = datetime(2026, 12, 18, 9, 0, tzinfo=UTC)
 
 
 class FakeClock:
@@ -178,9 +178,9 @@ def test_double_settle_release_and_unknown_reservation_raise() -> None:
     guardrail = make_guardrail(clock, daily_token_budget=100)
     reservation = guardrail.reserve("tenant-a", 10)
     guardrail.settle(reservation.reservation_id, 10)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="already settled"):
         guardrail.settle(reservation.reservation_id, 10)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="already settled"):
         guardrail.release(reservation.reservation_id)
     with pytest.raises(LookupError):
         guardrail.release("res-999")
@@ -199,13 +199,13 @@ def test_check_is_a_dry_run() -> None:
 def test_invalid_inputs_and_policies_raise() -> None:
     clock = FakeClock()
     guardrail = make_guardrail(clock, daily_token_budget=100)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must not be negative"):
         guardrail.reserve("tenant-a", -1)
     with pytest.raises(TypeError):
         guardrail.reserve("tenant-a", 1, 0.5)  # type: ignore[arg-type]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be positive"):
         BudgetPolicy(daily_token_budget=0)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must not pass"):
         BudgetPolicy(warn_threshold=0.9, hard_stop_threshold=0.8)
     with pytest.raises(LookupError):
         CostBudgetGuardrail(clock=clock).summary("tenant-a")
@@ -216,7 +216,7 @@ def test_naive_clock_is_refused() -> None:
         clock=lambda: datetime(2026, 12, 18, 9, 0),
         default_policy=BudgetPolicy(daily_token_budget=100),
     )
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="timezone aware"):
         guardrail.reserve("tenant-a", 1)
 
 
