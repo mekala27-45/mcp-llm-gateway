@@ -219,3 +219,13 @@ Costs stay Decimal and floats are refused.
 
 Limits: fairness reads the spend map it is given. Tenants missing from
 that map are invisible, including ones already cut off.
+
+## Rate limit headroom
+
+A rate limiter refuses at the ceiling. Headroom shows how close
+normal traffic already runs to it: peak utilization per caller,
+windows above a warning share, and callers at or near the ceiling,
+with per caller limit overrides.
+
+Limits: samples are window totals as supplied. Bursts inside one
+window are invisible to peak window usage.
