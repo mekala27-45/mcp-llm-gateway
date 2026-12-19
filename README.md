@@ -248,3 +248,12 @@ saved.
 
 Limits: saved tokens count recorded token size on hits. A hit
 without a size counts toward the rate only.
+
+## Model mix
+
+Routing changes show up in the mix before the bill. Model mix folds
+requests by model into request share, token share, and token heavy
+models carrying far more token share than request share.
+
+Limits: tokens are recorded totals. Cost needs prices, and the
+report does not invent them.
