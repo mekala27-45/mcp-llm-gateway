@@ -238,3 +238,13 @@ retryable share, and failures by caller and provider.
 
 Limits: outcomes are attempts as recorded. A retried request that
 later succeeded still counts its failed attempt.
+
+## Cache hits
+
+Cache hits are the cheapest tokens the gateway serves, and a falling
+hit rate is a cost regression that looks like traffic growth. Cache
+report folds outcomes by caller and model into hit rates and tokens
+saved.
+
+Limits: saved tokens count recorded token size on hits. A hit
+without a size counts toward the rate only.
