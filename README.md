@@ -229,3 +229,12 @@ with per caller limit overrides.
 
 Limits: samples are window totals as supplied. Bursts inside one
 window are invisible to peak window usage.
+
+## Error mix
+
+An error rate says requests fail. The mix says whether the fix is a
+caller fix, a provider fix, or a capacity fix: status class counts,
+retryable share, and failures by caller and provider.
+
+Limits: outcomes are attempts as recorded. A retried request that
+later succeeded still counts its failed attempt.
