@@ -257,3 +257,12 @@ models carrying far more token share than request share.
 
 Limits: tokens are recorded totals. Cost needs prices, and the
 report does not invent them.
+
+## Gateway latency
+
+Mean latency hides the tail callers feel. Latency report folds
+durations by model into median and tail percentiles and counts past
+a latency budget, so timeout policy is set from the tail.
+
+Limits: durations are milliseconds as recorded. Requests without a
+duration count apart, never as instant.
