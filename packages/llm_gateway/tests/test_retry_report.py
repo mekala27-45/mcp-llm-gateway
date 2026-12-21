@@ -50,16 +50,13 @@ def test_invalid_id_rejected_even_with_fallback(invalid: object) -> None:
 
 
 def test_ids_are_typed_and_scoped_to_caller() -> None:
-    report = retry_report(
-        iter(
-            [
-                {"caller": "b", "request_id": 7},
-                {"caller": " a ", "id": 7},
-                {"caller": "a", "request_id": "7"},
-                {"caller": "a", "request_id": 7},
-            ]
-        )
-    )
+    attempts: list[dict[str, object]] = [
+        {"caller": "b", "request_id": 7},
+        {"caller": " a ", "id": 7},
+        {"caller": "a", "request_id": "7"},
+        {"caller": "a", "request_id": 7},
+    ]
+    report = retry_report(iter(attempts))
     assert (report.requests, report.attempts) == (3, 4)
     assert report.retry_share == pytest.approx(0.25)
     first, second = report.callers
