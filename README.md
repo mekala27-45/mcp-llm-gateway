@@ -262,17 +262,32 @@ report does not invent them.
 
 Mean latency hides the tail callers feel. Latency report folds
 durations by model into median and tail percentiles and counts past
-a latency budget, so timeout policy is set from the tail.
+a latency budget. P90 and p99 use the nearest-rank convention
+(rank = ceil(percentile / 100 × timed count)). Nine 100 ms observations
+and one 9,000 ms observation have p90 = 100 ms and p99 = 9,000 ms.
+Models are ranked by descending p90, with ties by model name.
 
-Limits: durations are milliseconds as recorded. Requests without a
-duration count apart, never as instant.
+Each model reports attempted and timed row counts. The existing
+per-model `requests` field counts timed rows. A model with no timed
+rows has null percentiles and sorts after timed models. The budget
+counts durations strictly above a finite positive threshold.
+
+Limits: durations are milliseconds as recorded, measured from the
+creation of the gateway exchange. Time before that stamp is excluded.
+Missing or invalid durations count separately, never as instant.
+Small samples can have unstable tail estimates.
 
 ## Retry amplification
 
-Retries rescue requests and multiply load. Retry report folds
-attempts by caller into amplification and retry share, worst caller
-first, so retrying into an outage is visible before it lengthens
-one.
+Use `llm_gateway.retry_report.retry_report` to group attempts by caller
+and request ID. The report counts distinct requests within each caller.
+Amplification is attempts divided by requests. Retry share is the
+fraction of all attempts beyond the first ones.
 
-Limits: attempts link by request identifier. A new identifier per
-retry reads as fresh traffic.
+For example, three attempts for one request and one for a second give
+four attempts, two requests, 2× amplification and 50% retry share.
+The JSON output ranks callers by amplification, breaking ties by name.
+The Markdown summary gives the overall counts and retry share.
+
+Each retry must reuse the original request ID. A fresh ID for each
+attempt hides retries. A high ratio alone does not establish an outage.
