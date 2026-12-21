@@ -45,7 +45,7 @@ def test_missing_duration_not_instant() -> None:
 
 
 def test_model_coverage_and_json_export() -> None:
-    rows = [*RECORDS, {"model": "missing", "duration_ms": None}]
+    rows: list[dict[str, object]] = [*RECORDS, {"model": "missing", "duration_ms": None}]
     report = latency_report(rows)
     data = json.loads(json.dumps(report.to_dict(), allow_nan=False))
     assert data["percentile_method"] == "nearest_rank"
