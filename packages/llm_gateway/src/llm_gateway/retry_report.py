@@ -1,13 +1,7 @@
 """Retry amplification report over gateway request attempts.
 
-Retries rescue requests and multiply load. Amplification above a
-small share means callers are retrying into an outage and making it
-longer. This report folds attempt records by caller into attempts
-per request, retry share, and callers amplifying hardest.
-
-Attempts link by request identifier as supplied. A caller that
-mints a new identifier per retry reads as fresh traffic, which is
-its own finding this report cannot see.
+Repeated IDs within a caller measure extra attempts. They cannot
+establish the cause of a retry or identify retries issued with new IDs.
 """
 
 from __future__ import annotations
@@ -31,12 +25,19 @@ class CallerRetries:
             return None
         return self.attempts / self.requests
 
+    @property
+    def retry_share(self) -> float | None:
+        if not self.attempts:
+            return None
+        return (self.attempts - self.requests) / self.attempts
+
     def to_dict(self) -> dict[str, object]:
         return {
             "caller": self.caller,
             "requests": self.requests,
             "attempts": self.attempts,
             "amplification": self.amplification,
+            "retry_share": self.retry_share,
         }
 
 
@@ -70,31 +71,63 @@ class RetryReport:
         }
 
     def to_markdown(self) -> str:
-        share = self.retry_share
-        share_text = "n/a" if share is None else f"{share:.1%}"
-        return (
+        summary = (
             "## Retry amplification\n\n"
             f"Requests: {self.requests}. Attempts: {self.attempts}. "
-            f"Retry share: {share_text}.\n"
+            f"Amplification: {_ratio(self.amplification)}. "
+            f"Retry share: {_share(self.retry_share)}.\n"
         )
+        if not self.callers:
+            return summary
+        rows = [
+            summary,
+            "| Caller | Requests | Attempts | Amplification | Retry share |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+        for item in self.callers:
+            rows.append(
+                f"| {_cell(item.caller)} | {item.requests} | {item.attempts} | "
+                f"{_ratio(item.amplification)} | {_share(item.retry_share)} |"
+            )
+        return "\n".join(rows) + "\n"
+
+
+def _ratio(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.2f}x"
+
+
+def _share(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1%}"
+
+
+def _cell(label: str) -> str:
+    """Keep punctuation and line breaks from changing the Markdown table."""
+    return "".join(
+        char if char.isalnum() or char in " .-" else f"&#{ord(char)};"
+        for char in " ".join(label.splitlines())
+    )
 
 
 def retry_report(attempts: Iterable[Mapping[str, Any]]) -> RetryReport:
     """Fold attempt records into amplification measures by caller."""
-    seen: dict[str, set[str]] = {}
+    seen: dict[str, set[str | int]] = {}
     counts: dict[str, int] = {}
     total_attempts = 0
     for attempt in attempts:
         if not isinstance(attempt, Mapping):
             raise ValueError("attempts must be mappings")
         request = attempt.get("request_id", attempt.get("id"))
-        if request is None:
-            raise ValueError("attempts need a request_id")
+        if (
+            isinstance(request, bool)
+            or not isinstance(request, str | int)
+            or (isinstance(request, str) and not request.strip())
+        ):
+            raise ValueError("attempts need a nonblank string or integer request_id")
         caller = attempt.get("caller")
         label = caller.strip() if isinstance(caller, str) and caller.strip() else "unknown"
         total_attempts += 1
         counts[label] = counts.get(label, 0) + 1
-        seen.setdefault(label, set()).add(str(request))
+        seen.setdefault(label, set()).add(request)
     callers = tuple(
         sorted(
             (CallerRetries(label, len(seen[label]), counts[label]) for label in counts),
