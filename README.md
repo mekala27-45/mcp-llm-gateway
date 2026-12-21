@@ -262,7 +262,17 @@ report does not invent them.
 
 Mean latency hides the tail callers feel. Latency report folds
 durations by model into median and tail percentiles and counts past
-a latency budget, so timeout policy is set from the tail.
+a latency budget. P90 and p99 use the nearest-rank convention
+(rank = ceil(percentile / 100 × timed count)). Nine 100 ms observations
+and one 9,000 ms observation have p90 = 100 ms and p99 = 9,000 ms.
+Models are ranked by descending p90, with ties by model name.
 
-Limits: durations are milliseconds as recorded. Requests without a
-duration count apart, never as instant.
+Each model reports attempted and timed row counts. The existing
+per-model `requests` field counts timed rows. A model with no timed
+rows has null percentiles and sorts after timed models. The budget
+counts durations strictly above a finite positive threshold.
+
+Limits: durations are milliseconds as recorded, measured from the
+creation of the gateway exchange. Time before that stamp is excluded.
+Missing or invalid durations count separately, never as instant.
+Small samples can have unstable tail estimates.
