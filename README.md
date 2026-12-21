@@ -276,3 +276,23 @@ Limits: durations are milliseconds as recorded, measured from the
 creation of the gateway exchange. Time before that stamp is excluded.
 Missing or invalid durations count separately, never as instant.
 Small samples can have unstable tail estimates.
+
+## Retry amplification
+
+Use `llm_gateway.retry_report.retry_report` to group attempts by caller
+and request ID. The report counts distinct requests within each caller.
+Amplification is attempts divided by requests. Retry share is the
+fraction of all attempts beyond the first ones.
+
+For example, three attempts for one request and one for a second give
+four attempts, two requests, 2× amplification and 50% retry share.
+Both `to_dict()` and `to_markdown()` include totals and per-caller metrics,
+ranked by amplification with ties broken by caller name.
+
+Supply a nonblank string or integer `request_id`. If the key is absent,
+`id` is accepted instead. The integer `7` and the string `"7"` are distinct.
+Caller names are trimmed. Missing, blank and non-string callers share
+the `unknown` group. Both outputs omit the individual request IDs.
+
+Each retry must reuse the original request ID. A fresh ID for each
+attempt hides retries. A high ratio alone does not establish an outage.
