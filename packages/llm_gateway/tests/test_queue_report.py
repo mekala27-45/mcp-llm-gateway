@@ -1,8 +1,10 @@
+from typing import Any
+
 import pytest
 
 from llm_gateway.queue_report import queue_report
 
-RECORDS = [
+RECORDS: list[dict[str, Any]] = [
     {"caller": "a", "queue_ms": 100, "service_ms": 900},
     {"caller": "a", "queue_ms": 2000, "service_ms": 1000},
     {"caller": "b", "queue_ms": 300, "service_ms": 700},
