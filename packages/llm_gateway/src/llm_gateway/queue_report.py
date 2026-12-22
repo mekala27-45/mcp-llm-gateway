@@ -88,9 +88,7 @@ def queue_report(records: Iterable[Mapping[str, Any]]) -> QueueReport:
         if wait > service:
             dominant += 1
         caller = record.get("caller")
-        label = (
-            caller.strip() if isinstance(caller, str) and caller.strip() else "unknown"
-        )
+        label = caller.strip() if isinstance(caller, str) and caller.strip() else "unknown"
         wait_by_caller[label] = wait_by_caller.get(label, 0.0) + wait
     total = total_wait + total_service
     return QueueReport(
