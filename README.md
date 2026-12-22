@@ -296,3 +296,11 @@ the `unknown` group. Both outputs omit the individual request IDs.
 
 Each retry must reuse the original request ID. A fresh ID for each
 attempt hides retries. A high ratio alone does not establish an outage.
+
+## Queue wait
+
+Latency percentiles blend queue wait with model time. Queue report
+splits them: wait share, median wait, wait dominant requests, and
+wait by caller, so capacity and model fixes stop trading places.
+
+Limits: a missing split counts apart, never as zero wait.
