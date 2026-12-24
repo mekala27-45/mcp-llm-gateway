@@ -90,6 +90,23 @@ async def _read_json(request: Request, limit: int) -> dict[str, Any]:
     return decoded
 
 
+def _completion_payload(raw: bytes) -> dict[str, Any]:
+    """Reject provider errors and missing messages before recording a successful reply."""
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        raise upstream_unavailable() from None
+    if not isinstance(payload, dict) or payload.get("error") is not None:
+        raise upstream_unavailable()
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        raise upstream_unavailable()
+    for choice in choices:
+        if not isinstance(choice, dict) or not isinstance(choice.get("message"), dict):
+            raise upstream_unavailable()
+    return payload
+
+
 def _reported_total(usage: Any) -> int | None:
     total = usage.get("total_tokens") if isinstance(usage, dict) else None
     return total if type(total) is int and total >= 0 else None
@@ -275,12 +292,7 @@ class LlmGateway:
         return routed
 
     async def _reply(self, routed: Routed, exchange: Exchange, headers: dict[str, str]) -> Response:
-        try:
-            payload = json.loads(routed.payload)
-        except ValueError:
-            payload = None
-        if not isinstance(payload, dict):
-            raise upstream_unavailable()
+        payload = _completion_payload(routed.payload)
         counts: Counter[str] = Counter()
         generated = redact_completion(payload, counts, self._estimator.count)
         reported = _reported_total(payload.get("usage"))
