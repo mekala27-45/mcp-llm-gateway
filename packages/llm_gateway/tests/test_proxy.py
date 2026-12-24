@@ -1,8 +1,13 @@
 import time
+from collections import Counter
+from unittest.mock import patch
 
 import httpx
+import pytest
 from llm_stack import chat, chunks_of, running_llm_stack, text_of
 
+from llm_gateway.app import _completion_payload
+from llm_gateway.errors import GatewayError
 from mock_providers.app import Behavior
 
 PLAIN = "Your refund was approved this morning and should arrive within three days."
@@ -85,3 +90,43 @@ def test_chunk_fields_are_kept_and_the_stream_ends_with_done() -> None:
     assert {chunk["system_fingerprint"] for chunk in chunks} == {"fp_primary"}
     assert chunks[-1]["choices"][0]["finish_reason"] == "stop"
     assert text_of(chunks) == PLAIN
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"<html>private detail</html>",
+        b"[]",
+        b'{"error":{"message":"private detail"}}',
+        b'{"error":"private detail","choices":[{"message":{}}]}',
+        b"{}",
+        b'{"choices":[]}',
+        b'{"choices":42}',
+        b'{"choices":[{"message":{}},null]}',
+        b'{"choices":[{"message":"private detail"}]}',
+    ],
+)
+def test_invalid_whole_reply_uses_the_generic_provider_error(raw: bytes) -> None:
+    with pytest.raises(GatewayError) as caught:
+        _completion_payload(raw)
+    assert caught.value.status == 503
+    assert caught.value.code == "no_provider_available"
+    assert "private detail" not in str(caught.value.body("request"))
+
+
+def test_whole_reply_allows_tool_calls_without_text() -> None:
+    raw = b'{"error":null,"choices":[{"message":{"content":null,"tool_calls":[{"id":"a"}]}}]}'
+    assert _completion_payload(raw)["choices"][0]["message"]["tool_calls"] == [{"id": "a"}]
+
+
+def test_provider_error_in_a_200_reply_is_logged_as_a_failure(settlements: Counter[str]) -> None:
+    bad = {"error": {"message": "private provider detail"}}
+    with running_llm_stack() as stack, patch.object(stack.primary, "_completion", return_value=bad):
+        reply = httpx.post(stack.url, json=chat(stream=False), headers=stack.headers)
+        assert reply.status_code == 503
+        assert "private provider detail" not in reply.text
+        failure = reply.json()["error"]
+        assert failure["type"] == "upstream_unavailable"
+        assert settlements == {failure["request_id"]: 1}
+        assert stack.logged() == [("primary", "primary:ok", "upstream_unavailable", 503, None)]
+        assert not stack.backup.requests
