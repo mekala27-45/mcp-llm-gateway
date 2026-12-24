@@ -4,7 +4,7 @@ Budgets refuse requests after the money is committed. A forecast
 warns before that: given daily spend so far, project the rest of the
 period at the recent burn rate, name the day the budget runs out at
 that rate, and flag single days that look nothing like the rest.
-Costs stay Decimal end to end and floats are refused, the same rule
+Cost inputs and outputs use Decimal and floats are refused, the same rule
 the budget guardrail follows, so a forecast can be compared against a
 budget without rounding surprises.
 
@@ -19,6 +19,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
+from math import ceil
 from statistics import median
 
 CostInput = Decimal | str | int
@@ -101,18 +103,19 @@ def forecast_spend(
 
     spent = sum(series, Decimal(0))
     recent = series[-window:] if series else []
-    daily_burn = sum(recent, Decimal(0)) / len(recent) if recent else Decimal(0)
-    projected_total = spent + daily_burn * days_remaining
+    recent_total = sum(recent, Decimal(0))
+    days = len(recent) or 1
+    daily_burn = recent_total / days
+    # Scale before dividing so a repeating daily mean cannot shift the budget boundary.
+    projected_total = spent + recent_total * days_remaining / days
 
     days_until_budget: int | None = None
     if budget_value is not None:
         if spent >= budget_value:
             days_until_budget = 0
-        elif daily_burn > 0:
-            remaining = budget_value - spent
-            days_until_budget = int(remaining / daily_burn)
-            if daily_burn * days_until_budget < remaining:
-                days_until_budget += 1
+        elif recent_total > 0:
+            remaining = Fraction(budget_value) - Fraction(spent)
+            days_until_budget = ceil(remaining * days / Fraction(recent_total))
 
     anomaly_days: tuple[int, ...] = ()
     if len(series) >= 3:

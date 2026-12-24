@@ -59,3 +59,17 @@ def test_dict_form_uses_strings_for_money() -> None:
     payload = forecast_spend(["10"], days_remaining=1, budget="100").to_dict()
     assert payload["spent"] == "10"
     assert payload["within_budget"] is True
+
+
+def test_repeating_burn_reaches_budget_on_exact_window_boundary() -> None:
+    result = forecast_spend(["1", "0", "0", "4"], window=3, days_remaining=3, budget="9")
+    assert result.days_until_budget == 3
+    assert result.projected_total == Decimal("9")
+    assert result.projected_overage == 0
+    assert result.within_budget is True
+
+
+def test_repeating_burn_rounds_partial_budget_day_up() -> None:
+    result = forecast_spend(["0", "0", "4"], days_remaining=3, budget="8.01")
+    assert result.days_until_budget == 4
+    assert result.projected_overage == Decimal("-0.01")
