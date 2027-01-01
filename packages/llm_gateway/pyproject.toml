@@ -8,7 +8,7 @@ dependencies = [
     "aiosqlite==0.22.1",
     "anyio==4.16.0",
     "gateway-common",
-    "httpx==0.28.1",
+    "httpx==0.29.0",
     "regex==2026.9.29",
     "starlette==1.10.0",
     "tiktoken==0.14.0",
